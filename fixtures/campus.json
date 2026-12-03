@@ -1,0 +1,16 @@
+{
+  "sites": [
+    {"id": "north", "name": "北校区"},
+    {"id": "south", "name": "南校区"}
+  ],
+  "principals": [
+    {"id": "operator", "role": "operator", "sites": ["north", "south"], "tokenEnv": "CAMPUS_TOKEN_OPERATOR"},
+    {"id": "net-reviewer", "role": "network-review", "sites": ["north", "south"], "tokenEnv": "CAMPUS_TOKEN_NET"},
+    {"id": "privacy-reviewer", "role": "privacy-review", "sites": ["north", "south"], "tokenEnv": "CAMPUS_TOKEN_PRIVACY"},
+    {"id": "responder", "role": "responder", "sites": ["north"], "tokenEnv": "CAMPUS_TOKEN_RESPONDER"},
+    {"id": "observer", "role": "observer", "sites": ["north"], "tokenEnv": "CAMPUS_TOKEN_OBSERVER"},
+    {"id": "north-collector", "role": "gateway", "sites": ["north"], "gatewayId": "north-edge", "tokenEnv": "CAMPUS_TOKEN_NORTH"},
+    {"id": "north-secondary", "role": "gateway", "sites": ["north"], "gatewayId": "north-backup", "tokenEnv": "CAMPUS_TOKEN_BACKUP"},
+    {"id": "south-collector", "role": "gateway", "sites": ["south"], "gatewayId": "south-edge", "tokenEnv": "CAMPUS_TOKEN_SOUTH"}
+  ]
+}

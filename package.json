@@ -1,0 +1,17 @@
+{
+  "name": "campus-egress-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.23.4",
+    "npm": "10.9.9"
+  },
+  "packageManager": "npm@10.9.9",
+  "scripts": {
+    "start": "node service/main.js",
+    "test": "node --test tests/*.test.js",
+    "build": "find custody policy evidence admission incidents ledger service tests -name '*.js' -exec sh -ec 'for file do node --check \"$file\"; done' sh '{}' +",
+    "acceptance": "node --test tests/acceptance.test.js"
+  }
+}
