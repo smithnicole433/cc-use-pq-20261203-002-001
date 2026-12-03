@@ -5,6 +5,7 @@ import { choice, identifier, invalid, missing, pageSize, queryNumber,
   scopeKey } from '../service/values.js';
 
 const STATUSES = ['allowed', 'denied', 'pending', 'indeterminate'];
+const REGIMES = ['trial', 'regular'];
 const MAX_INTERVAL = 7 * 24 * 60 * 60 * 1000;
 
 export function oneDecision(site, gatewayId, id) {
@@ -51,10 +52,14 @@ export function listDecisions(site, query, gateways) {
   const cohort = query.cohort === undefined ? null : choice(query.cohort, COHORTS, '学段');
   const status = query.status === undefined ? null : choice(query.status, STATUSES, '判定状态');
   const gateway = query.gateway === undefined ? null : identifier(query.gateway, '网关');
+  const trial = query.trial === undefined ? null : identifier(query.trial, '试行标识');
+  const regime = query.regime === undefined ? null : choice(query.regime, REGIMES, '规则组');
   if (gateway && !gateways.includes(gateway) && !site.streams.has(gateway)) missing('该校区没有此网关');
   return byOrdinal(site.decisions.values(), value =>
     (!cohort || value.cohort === cohort) && (!status || value.status === status) &&
-    (!gateway || value.gatewayId === gateway), query);
+    (!gateway || value.gatewayId === gateway) &&
+    (!trial || value.trialId === trial) &&
+    (!regime || (value.ruleRegime ?? 'regular') === regime), query);
 }
 
 function reportInterval(query) {

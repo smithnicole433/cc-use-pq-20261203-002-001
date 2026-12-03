@@ -18,6 +18,9 @@ export function newSite() {
     caseGroups: new Map(),
     caseHistory: new Map(),
     exports: new Map(),
+    trials: new Map(),
+    trialReviews: new Map(),
+    expansions: new Map(),
     audit: []
   };
 }
@@ -125,6 +128,21 @@ function applyEvent(site, event) {
     case 'custody.issued':
       site.exports.set(data.id, data);
       break;
+    case 'trial.created':
+    case 'trial.requirements-set':
+    case 'trial.approved':
+    case 'trial.started':
+    case 'trial.aborted':
+      site.trials.set(data.id, data);
+      break;
+    case 'trial-review.created':
+      site.trialReviews.set(data.id, data);
+      break;
+    case 'expansion.requested':
+    case 'expansion.approved':
+    case 'expansion.applied':
+      site.expansions.set(data.id, data);
+      break;
     case 'case.recorded':
     case 'case.action':
       applyCase(site, event);
@@ -153,7 +171,23 @@ function eventSummary(event) {
   if (event.type === 'case.recorded' || event.type === 'case.action') {
     return { type: event.type, objectId: data.current.id, status: data.current.status };
   }
+  if (event.type.startsWith('trial.')) {
+    return { type: event.type, objectId: data.id, status: data.status,
+      policyId: data.policyId, scope: data.scope ? scopeDigestShort(data.scope) : undefined };
+  }
+  if (event.type === 'trial-review.created') {
+    return { type: event.type, objectId: data.id, trialId: data.trialId,
+      satisfied: data.satisfied, verdict: data.verdict };
+  }
+  if (event.type.startsWith('expansion.')) {
+    return { type: event.type, objectId: data.id, trialId: data.trialId,
+      status: data.status, reviewId: data.reviewId };
+  }
   return { type: event.type, objectId: data.id };
+}
+
+function scopeDigestShort(scope) {
+  return scope.gateways.length + 'gw/' + scope.cohorts.join('|') + '/' + scope.hosts.length + 'host';
 }
 
 export function applyBatch(state, batch) {

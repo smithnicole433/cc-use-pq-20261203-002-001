@@ -5,12 +5,20 @@ import { remediationStatus } from '../incidents/remediation.js';
 import { assessPolicy, assessmentSummary, getAssessment } from '../policy/assessment.js';
 import { activatePolicy, cancelSuspension, draftPolicy, getPolicy, listPolicies,
   openSuspension, policyApproval, policyAt } from '../policy/releases.js';
+import {
+  abortTrial, approveTrial, createTrial, getExpansion, getTrial, listTrials,
+  reviewSummary, setTrialRequirements, startTrial, trialDetail
+} from '../policy/trial.js';
+import {
+  applyExpansion, approveExpansion, createTrialReview, getTrialReview, listExpansions,
+  listTrialReviews, requestExpansion, trialBasisReport
+} from '../policy/trial-review.js';
 import { intake, getEvidence, settlePending } from '../evidence/intake.js';
 import { caseEvents, changeCase, getCase } from '../incidents/cases.js';
 import { auditLog, caseDetails, coverage, listCases, listDecisions, oneDecision, readPage } from '../admission/reports.js';
 import { isJournalBusy, StaleJournal } from '../ledger/journal.js';
 import { newSite } from '../ledger/projection.js';
-import { BusinessError, boundedInteger, conflict, requireShape, scopeKey } from './values.js';
+import { BusinessError, boundedInteger, conflict, missing, requireShape, scopeKey } from './values.js';
 
 function commandResponse(type, data, status = 200) {
   return { status, value: data, events: [{ type, data }] };
@@ -55,6 +63,26 @@ function settle(ctx, input) {
   };
 }
 
+function getExpansionDetail(site, id) {
+  const expansion = getExpansion(site, id);
+  const trial = site.trials.get(expansion.trialId);
+  const review = site.trialReviews.get(expansion.reviewId);
+  return {
+    ...expansion,
+    trial: trial ? {
+      id: trial.id, policyId: trial.policyId, description: trial.description,
+      status: trial.status, scope: trial.scope, control: trial.control,
+      startedAt: trial.startedAt, abortedAt: trial.abortedAt
+    } : null,
+    review: review ? reviewSummary(review) : null,
+    reviewDetail: review ? {
+      verdict: review.verdict, satisfied: review.satisfied, blockers: review.blockers,
+      window: review.window, requirements: review.requirements,
+      pairs: review.pairs, usableBasis: review.usableBasis, remainingBasis: review.remainingBasis
+    } : null
+  };
+}
+
 export const operations = {
   drafts: ({ site, actor, now }, { body }) =>
     commandResponse('policy.drafted', draftPolicy(site, body, actor, now), 201),
@@ -72,6 +100,43 @@ export const operations = {
     commandResponse('policy.approved', policyApproval(site, args[0], body, actor, now)),
   activate: ({ site, actor, now }, { args, body }) =>
     commandResponse('policy.activated', activatePolicy(site, args[0], body, actor, now)),
+  trials: ({ site }) => listTrials(site),
+  createTrial: ({ site, actor, now }, { body }) =>
+    commandResponse('trial.created', createTrial(site, body, actor, now), 201),
+  trial: ({ site }, { args }) => trialDetail(site, args[0]),
+  setTrialRequirements: ({ site, actor, now }, { args, body }) =>
+    commandResponse('trial.requirements-set', setTrialRequirements(site, args[0], body, actor, now)),
+  approveTrial: ({ site, actor, now }, { args, body }) =>
+    commandResponse('trial.approved', approveTrial(site, args[0], body, actor, now)),
+  startTrial: ({ site, actor, now }, { args, body }) =>
+    commandResponse('trial.started', startTrial(site, args[0], body ?? {}, actor, now)),
+  abortTrial: ({ site, actor, now }, { args, body }) =>
+    commandResponse('trial.aborted', abortTrial(site, args[0], body, actor, now)),
+  createReview: ({ site, actor, now, revision }, { args, body }) =>
+    commandResponse('trial-review.created',
+      createTrialReview(site, args[0], body, actor, now, revision), 201),
+  reviews: ({ site }, { args }) => listTrialReviews(site, args[0]),
+  review: ({ site }, { args }) => getTrialReview(site, args[0], args[1]),
+  trialBasis: ({ site, now }, { args, query }) => trialBasisReport(site, args[0], query, now),
+  requestExpansion: ({ site, actor, now }, { args, body }) =>
+    commandResponse('expansion.requested', requestExpansion(site, args[0], body, actor, now), 201),
+  trialExpansions: ({ site }, { args }) =>
+    listExpansions(site).filter(expansion => expansion.trialId === args[0]),
+  trialExpansion: ({ site }, { args }) => {
+    const detail = getExpansionDetail(site, args[1]);
+    if (detail.trialId !== args[0]) missing('扩大记录不存在');
+    return detail;
+  },
+  approveTrialExpansion: ({ site, actor, now }, { args, body }) =>
+    commandResponse('expansion.approved', approveExpansion(site, args[1], body, actor, now)),
+  applyTrialExpansion: ({ site, actor, now }, { args, body }) =>
+    commandResponse('expansion.applied', applyExpansion(site, args[1], body ?? {}, actor, now)),
+  expansions: ({ site }) => listExpansions(site),
+  expansion: ({ site }, { args }) => getExpansionDetail(site, args[0]),
+  approveExpansion: ({ site, actor, now }, { args, body }) =>
+    commandResponse('expansion.approved', approveExpansion(site, args[0], body, actor, now)),
+  applyExpansion: ({ site, actor, now }, { args, body }) =>
+    commandResponse('expansion.applied', applyExpansion(site, args[0], body ?? {}, actor, now)),
   suspend: ({ site, actor, now }, { body }) =>
     commandResponse('suspension.opened', openSuspension(site, body, actor, now), 201),
   suspensions: ({ site }) => [...site.suspensions.values()],

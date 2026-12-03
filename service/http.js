@@ -17,6 +17,36 @@ function post(path, operation, roles) {
   return { path: path.split('/'), method: 'POST', operation, roles, keys: [], write: true };
 }
 
+function trialRoutes(base) {
+  const reviewWords = ['reviews', 'comparisons', 'checks', 'evaluations', 'assessments'];
+  const routes = [
+    get(base, 'trials'),
+    post(base, 'createTrial', ['operator']),
+    get(base + '/:id', 'trial'),
+    post(base + '/:id/requirements', 'setTrialRequirements', REVIEW),
+    post(base + '/:id/approvals', 'approveTrial', REVIEW),
+    post(base + '/:id/approve', 'approveTrial', REVIEW),
+    post(base + '/:id/start', 'startTrial', ['operator']),
+    post(base + '/:id/abort', 'abortTrial', ['operator']),
+    post(base + '/:id/stop', 'abortTrial', ['operator']),
+    get(base + '/:id/basis', 'trialBasis', ALL_HUMAN, ['from', 'until']),
+    post(base + '/:id/expansions', 'requestExpansion', ['operator']),
+    get(base + '/:id/expansions', 'trialExpansions'),
+    get(base + '/:id/expansions/:expansion', 'trialExpansion'),
+    post(base + '/:id/expansions/:expansion/approvals', 'approveTrialExpansion', REVIEW),
+    post(base + '/:id/expansions/:expansion/apply', 'applyTrialExpansion', ['operator']),
+    post(base + '/:id/expansions/:expansion/activate', 'applyTrialExpansion', ['operator'])
+  ];
+  for (const word of reviewWords) {
+    routes.push(
+      post(base + '/:id/' + word, 'createReview', ['operator']),
+      get(base + '/:id/' + word, 'reviews'),
+      get(base + '/:id/' + word + '/:review', 'review')
+    );
+  }
+  return routes;
+}
+
 const ROUTES = [
   get('policies', 'policies'),
   get('effective-policy', 'effective'),
@@ -30,6 +60,14 @@ const ROUTES = [
   post('suspensions', 'suspend', RESPOND),
   get('suspensions', 'suspensions'),
   post('suspensions/:id/cancel', 'resume', RESPOND),
+  ...trialRoutes('trials'),
+  ...trialRoutes('pilots'),
+  ...trialRoutes('rollouts'),
+  get('expansions', 'expansions'),
+  get('expansions/:id', 'expansion'),
+  post('expansions/:id/approvals', 'approveExpansion', REVIEW),
+  post('expansions/:id/apply', 'applyExpansion', ['operator']),
+  post('expansions/:id/activate', 'applyExpansion', ['operator']),
   post('observation-batches', 'receiveBatch', ['gateway']),
   get('observation-batches/:id', 'batch', ['gateway']),
   get('observation-stream', 'stream', ['gateway']),
@@ -43,7 +81,8 @@ const ROUTES = [
   get('gateways/:gateway/decisions/:id', 'decision'),
   post('gateways/:gateway/decisions/:id/exports', 'issueExport', RESPOND),
   get('exports/:id', 'fetchExport', RESPOND),
-  get('decisions', 'decisions', ALL_HUMAN, ['after', 'limit', 'cohort', 'status', 'gateway']),
+  get('decisions', 'decisions', ALL_HUMAN,
+    ['after', 'limit', 'cohort', 'status', 'gateway', 'trial', 'regime']),
   get('coverage', 'coverage', ALL_HUMAN, ['from', 'until']),
   get('cases', 'cases', ALL_HUMAN, ['after', 'limit', 'status', 'severity']),
   get('cases/:id', 'case', ALL_HUMAN, ['after', 'limit']),

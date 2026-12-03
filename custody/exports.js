@@ -2,6 +2,7 @@ import { getEvidence } from '../evidence/intake.js';
 import { oneDecision } from '../admission/reports.js';
 import { getPolicy } from '../policy/releases.js';
 import { REVIEW_ROLES } from '../policy/contract.js';
+import { resolveRuleAssignment, ruleBasisDocument, trialPolicyDocument } from '../policy/trial.js';
 import { BusinessError, conflict, identifier, labelText, missing, requireShape } from '../service/values.js';
 import { seal } from './format.js';
 import { verifyWitness } from './witness.js';
@@ -47,6 +48,11 @@ export function buildExport(context, gatewayId, evidenceId, raw) {
   if (!signingKey) throw new BusinessError(503, 'SIGNER_UNAVAILABLE', '服务未配置证据签发密钥');
   const decision = oneDecision(site, gatewayId, evidenceId);
   if (decision.status === 'pending') conflict('DECISION_UNSETTLED', '待定连接尚未形成可签发判定');
+  const assignment = resolveRuleAssignment(site, gatewayId, decision.cohort,
+    decision.host, decision.observedAt);
+  const policyDocument = assignment.regime === 'trial'
+    ? trialPolicyDocument(site, assignment, site.policies.get(decision.policyId))
+    : historicalPolicy(site, decision.policyId);
   const document = {
     siteId: catalog.id,
     id,
@@ -57,7 +63,8 @@ export function buildExport(context, gatewayId, evidenceId, raw) {
     decision,
     tls: getEvidence(site, gatewayId, evidenceId),
     dns: dnsAvailableAtDecision(site, decision),
-    policy: historicalPolicy(site, decision.policyId),
+    policy: policyDocument,
+    ruleBasis: ruleBasisDocument(assignment),
     suspension: historicalSuspension(site, decision.suspensionId, decision.decidedAt)
   };
   verifyWitness(document);

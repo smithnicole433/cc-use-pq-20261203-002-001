@@ -1,5 +1,6 @@
 import { PROTOCOLS, selectRoute } from '../policy/contract.js';
-import { policyAt, suspensionAt } from '../policy/releases.js';
+import { suspensionAt } from '../policy/releases.js';
+import { resolveRuleAssignment } from '../policy/trial.js';
 import { inAddressRange, matchesSan, withinDns } from '../evidence/network.js';
 import { SETTLEMENT_WINDOW } from '../evidence/contract.js';
 
@@ -55,7 +56,7 @@ function checkPeer(tls, route) {
   return null;
 }
 
-export function evaluateConnection(policy, hold, gatewayId, tlsEntry, linkedDns, now) {
+export function evaluateConnection(policy, hold, gatewayId, tlsEntry, linkedDns, now, assignment) {
   const tls = tlsEntry.record;
   const route = selectRoute(policy, tls.cohort, tls.requestedHost);
   const deadline = tlsEntry.receivedAt + SETTLEMENT_WINDOW;
@@ -63,7 +64,11 @@ export function evaluateConnection(policy, hold, gatewayId, tlsEntry, linkedDns,
     gatewayId, evidenceId: tls.id, dnsId: tls.dnsId, cohort: tls.cohort,
     observedAt: tls.observedAt, host: tls.requestedHost,
     policyId: policy?.id ?? null, routeId: route?.id ?? null,
-    suspensionId: route ? hold?.id ?? null : null, deadline
+    suspensionId: route ? hold?.id ?? null : null, deadline,
+    ruleRegime: assignment?.regime ?? 'regular',
+    trialId: assignment?.trialId ?? null,
+    grantId: assignment?.grantId ?? null,
+    arm: assignment?.arm ?? 'unspecified'
   };
   const result = (status, reason) => ({
     ...summary,
@@ -86,7 +91,10 @@ export function evaluateConnection(policy, hold, gatewayId, tlsEntry, linkedDns,
 
 export function resolveConnection(site, gatewayId, tlsEntry, linkedDns, now) {
   const tls = tlsEntry.record;
-  const policy = policyAt(site, tls.observedAt);
+  // 规则组按连接发生时点解析：试行/扩大授予只对其时点之后的连接生效，
+  // 晚到的 DNS/TLS 补证仍按发生时所在组的规则完成判定。
+  const assignment = resolveRuleAssignment(site, gatewayId, tls.cohort,
+    tls.requestedHost, tls.observedAt);
   const hold = suspensionAt(site, tls.requestedHost, tls.observedAt);
-  return evaluateConnection(policy, hold, gatewayId, tlsEntry, linkedDns, now);
+  return evaluateConnection(assignment.policy, hold, gatewayId, tlsEntry, linkedDns, now, assignment);
 }

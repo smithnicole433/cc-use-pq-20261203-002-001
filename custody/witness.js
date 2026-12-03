@@ -47,15 +47,43 @@ function suspensionWitness(raw, observedAt, host) {
 
 function verifyDecision(input) {
   requireShape(input, ['gatewayId', 'evidenceId', 'dnsId', 'cohort', 'observedAt', 'host',
-    'policyId', 'routeId', 'suspensionId', 'deadline', 'status', 'reason', 'explanation', 'decidedAt'], '已有判定');
+    'policyId', 'routeId', 'suspensionId', 'deadline', 'status', 'reason', 'explanation', 'decidedAt',
+    'ruleRegime', 'trialId', 'grantId', 'arm'], '已有判定');
   choice(input.status, ['allowed', 'denied', 'indeterminate'], '已有判定状态');
   if (!Object.hasOwn(DECISION_REASONS, input.reason)) invalid('已有判定原因无效');
   epoch(input.decidedAt, '判定时间');
+  choice(input.ruleRegime, ['trial', 'regular'], '判定适用规则组');
+  choice(input.arm, ['treatment', 'control', 'unspecified'], '判定试验分组');
+  if (input.ruleRegime === 'trial') {
+    identifier(input.trialId, '试行标识');
+    identifier(input.grantId, '扩大或试行授予标识');
+  } else if (input.trialId !== null || input.grantId !== null) {
+    invalid('常规政策判定不应携带试行授予标识');
+  }
+}
+
+function verifyRuleBasis(raw, decision) {
+  if (raw === undefined || raw === null) {
+    if (decision.ruleRegime !== 'regular') invalid('试行判定缺少规则组依据');
+    return undefined;
+  }
+  requireShape(raw, ['regime', 'arm', 'trialId', 'grantId'], '规则组依据');
+  choice(raw.regime, ['trial', 'regular'], '规则组');
+  choice(raw.arm, ['treatment', 'control', 'unspecified'], '试验分组');
+  if (raw.regime !== decision.ruleRegime || raw.arm !== decision.arm ||
+      raw.trialId !== decision.trialId || raw.grantId !== decision.grantId) {
+    invalid('规则组依据与判定记录不一致');
+  }
+  if (raw.regime === 'trial') {
+    identifier(raw.trialId, '试行标识');
+    identifier(raw.grantId, '授予标识');
+  }
+  return { regime: raw.regime, trialId: raw.trialId, grantId: raw.grantId, arm: raw.arm };
 }
 
 export function verifyWitness(document) {
   requireShape(document, ['siteId', 'id', 'actor', 'purpose', 'sourceRevision', 'issuedAt',
-    'decision', 'tls', 'dns', 'policy', 'suspension'], '判定证据正文');
+    'decision', 'tls', 'dns', 'policy', 'suspension'], '判定证据正文', ['ruleBasis']);
   const siteId = identifier(document.siteId, '校区');
   const id = identifier(document.id, '证据包标识');
   identifier(document.actor, '签发操作人');
@@ -65,6 +93,7 @@ export function verifyWitness(document) {
   }
   const issuedAt = epoch(document.issuedAt, '签发时间');
   verifyDecision(document.decision);
+  const assignment = verifyRuleBasis(document.ruleBasis, document.decision);
   const decision = document.decision;
   const tls = evidenceEntry(document.tls, 'TLS 证据');
   if (tls.record.kind !== 'tls' || tls.receivedAt > decision.decidedAt || decision.decidedAt > issuedAt) {
@@ -77,11 +106,12 @@ export function verifyWitness(document) {
   }
   const policy = policyWitness(document.policy, tls.record.observedAt);
   const suspension = suspensionWitness(document.suspension, tls.record.observedAt, tls.record.requestedHost);
-  const computed = evaluateConnection(policy, suspension, tls.gatewayId, tls, dns, decision.decidedAt);
+  const computed = evaluateConnection(policy, suspension, tls.gatewayId, tls, dns, decision.decidedAt, assignment);
   if (!isDeepStrictEqual(computed, decision)) {
     throw new BusinessError(422, 'WITNESS_MISMATCH', '证据重算结果与签发内容不一致');
   }
   return { siteId, id, sourceRevision: document.sourceRevision, issuedAt,
     gatewayId: computed.gatewayId, evidenceId: computed.evidenceId,
-    status: computed.status, reason: computed.reason };
+    status: computed.status, reason: computed.reason,
+    ruleRegime: computed.ruleRegime, trialId: computed.trialId, grantId: computed.grantId };
 }

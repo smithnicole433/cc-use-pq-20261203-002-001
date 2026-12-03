@@ -32,8 +32,19 @@ function proofSummary(value) {
     policyId: value.policyId, observedAt: value.observedAt, routeId: value.routeId };
 }
 
+// 试行期间产生的案件归属于试行策略版本；其合规复查应按同一规则组判定。
+// 常规已激活版本的案件仍沿用“当前生效策略”的既有语义。
+function casePolicy(site, current, now) {
+  const active = policyAt(site, now);
+  const trialBacked = [...site.trials.values()].some(trial => trial.policyId === current.policyId);
+  if (trialBacked && site.policies.has(current.policyId)) {
+    return site.policies.get(current.policyId);
+  }
+  return active;
+}
+
 export function remediationStatus(site, current, now) {
-  const policy = policyAt(site, now);
+  const policy = casePolicy(site, current, now);
   const hold = suspensionAt(site, current.host, now);
   const required = current.severity === 'high' ? current.episodeGateways : [];
   const best = new Map();
@@ -66,7 +77,7 @@ export function checkResolution(site, current, raw, now) {
     if (references.length > 0) invalid('标准案件无需提交恢复证据');
     return { accepted: true, evidence: [] };
   }
-  const policy = policyAt(site, now);
+  const policy = casePolicy(site, current, now);
   const hold = suspensionAt(site, current.host, now);
   const present = new Set();
   const failures = [];
